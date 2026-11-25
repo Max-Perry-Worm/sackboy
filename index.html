@@ -4,22 +4,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sus Sackboy</title>
+<title>PNG Gallery</title>
 
 <style>
-* { box-sizing: border-box; }
-
 body {
     margin: 0;
-    padding: 30px;
-    font-family: Arial, sans-serif;
+    padding: 25px;
     background: #171923;
     color: white;
+    font-family: Arial, sans-serif;
 }
 
 h1 { margin-bottom: 8px; }
 
-#count {
+#status {
     color: #aaa;
     margin-bottom: 20px;
 }
@@ -27,12 +25,12 @@ h1 { margin-bottom: 8px; }
 input {
     width: 100%;
     padding: 13px;
-    border: 0;
+    box-sizing: border-box;
+    border: none;
     border-radius: 8px;
-    margin-bottom: 25px;
     background: #292e40;
     color: white;
-    font-size: 16px;
+    margin-bottom: 20px;
 }
 
 .gallery {
@@ -47,13 +45,7 @@ input {
     border-radius: 10px;
     color: white;
     text-decoration: none;
-    overflow: hidden;
-    transition: .2s;
-}
-
-.card:hover {
-    transform: translateY(-4px);
-    background: #383f55;
+    overflow-wrap: anywhere;
 }
 
 .card img {
@@ -66,116 +58,107 @@ input {
 
 .card p {
     font-size: 13px;
-    overflow-wrap: anywhere;
 }
 
-.error {
-    color: #ff7777;
-}
+.error { color: #ff7777; }
 </style>
 </head>
 
 <body>
 
-<h1>Sus Sackboy</h1>
-<div id="count">Loading images...</div>
+<h1>PNG Image Gallery</h1>
+<div id="status">Connecting to GitHub...</div>
 
-<input
-    type="text"
-    id="search"
-    placeholder="Search images..."
->
+<input id="search" placeholder="Search images...">
 
 <div class="gallery" id="gallery"></div>
 
 <script>
-
-// CHANGE THESE THREE SETTINGS
-const USERNAME = "max-perry-worm";
-const REPOSITORY = "sackboy";
+const OWNER = "max-perry-worm";
+const REPO = "sackboy";
 const BRANCH = "main";
 
-const API =
-    `https://api.github.com/repos/${USERNAME}/${REPOSITORY}/git/trees/${BRANCH}?recursive=1`;
+let images = [];
 
-let allImages = [];
+async function scanFolder(path = "") {
+    const url = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`;
 
-async function loadImages() {
-    const count = document.getElementById("count");
+    const response = await fetch(url);
 
-    try {
-        const response = await fetch(API);
+    if (!response.ok) {
+        throw new Error(`GitHub API returned ${response.status} for ${path || "repository root"}`);
+    }
 
-        if (!response.ok) {
-            throw new Error("GitHub API error: " + response.status);
+    const files = await response.json();
+
+    for (const file of files) {
+        if (file.type === "dir") {
+            await scanFolder(file.path);
+        } else if (
+            file.type === "file" &&
+            file.name.toLowerCase().endsWith(".png")
+        ) {
+            images.push({
+                name: file.name,
+                path: file.path,
+                url: file.download_url
+            });
         }
-
-        const data = await response.json();
-
-        if (data.truncated) {
-            throw new Error("Repository is too large for a complete GitHub tree listing.");
-        }
-
-        allImages = data.tree.filter(file =>
-            file.type === "blob" &&
-            file.path.toLowerCase().endsWith(".png")
-        );
-
-        count.textContent = `Found ${allImages.length} PNG images`;
-
-        displayImages(allImages);
-
-    } catch (error) {
-        count.innerHTML =
-            `<span class="error">${error.message}</span>`;
     }
 }
 
-function displayImages(images) {
+function display(list) {
     const gallery = document.getElementById("gallery");
     gallery.innerHTML = "";
 
-    images.forEach(file => {
-        const url =
-            `https://raw.githubusercontent.com/${USERNAME}/${REPOSITORY}/${BRANCH}/${file.path.split("/").map(encodeURIComponent).join("/")}`;
-
+    for (const file of list) {
         const card = document.createElement("a");
         card.className = "card";
-        card.href = url;
+        card.href = file.url;
         card.target = "_blank";
 
         const img = document.createElement("img");
-        img.src = url;
+        img.src = file.url;
         img.loading = "lazy";
-        img.alt = file.path;
+        img.alt = file.name;
 
-        const name = document.createElement("p");
-        name.textContent = file.path;
+        const text = document.createElement("p");
+        text.textContent = file.path;
 
-        card.appendChild(img);
-        card.appendChild(name);
-
+        card.append(img, text);
         gallery.appendChild(card);
-    });
+    }
 }
 
-document.getElementById("search").addEventListener("input", event => {
-    const query = event.target.value.toLowerCase();
+async function start() {
+    const status = document.getElementById("status");
 
-    const filtered = allImages.filter(file =>
+    try {
+        await scanFolder();
+
+        status.textContent = `Found ${images.length} PNG images`;
+
+        display(images);
+
+        if (!images.length) {
+            status.textContent = "No PNG images found.";
+        }
+
+    } catch (error) {
+        status.innerHTML = `<span class="error">${error.message}</span>`;
+    }
+}
+
+document.getElementById("search").addEventListener("input", e => {
+    const query = e.target.value.toLowerCase();
+
+    display(images.filter(file =>
         file.path.toLowerCase().includes(query)
-    );
-
-    document.getElementById("count").textContent =
-        `Showing ${filtered.length} of ${allImages.length} images`;
-
-    displayImages(filtered);
+    ));
 });
 
-loadImages();
-
+start();
 </script>
 
 </body>
 </html>
-
