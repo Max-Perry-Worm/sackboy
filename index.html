@@ -1,0 +1,181 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sus Sackboy</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 30px;
+    font-family: Arial, sans-serif;
+    background: #171923;
+    color: white;
+}
+
+h1 { margin-bottom: 8px; }
+
+#count {
+    color: #aaa;
+    margin-bottom: 20px;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    border: 0;
+    border-radius: 8px;
+    margin-bottom: 25px;
+    background: #292e40;
+    color: white;
+    font-size: 16px;
+}
+
+.gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 18px;
+}
+
+.card {
+    background: #252a3a;
+    padding: 12px;
+    border-radius: 10px;
+    color: white;
+    text-decoration: none;
+    overflow: hidden;
+    transition: .2s;
+}
+
+.card:hover {
+    transform: translateY(-4px);
+    background: #383f55;
+}
+
+.card img {
+    width: 100%;
+    height: 150px;
+    object-fit: contain;
+    background: #111;
+    border-radius: 6px;
+}
+
+.card p {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.error {
+    color: #ff7777;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Sus Sackboy</h1>
+<div id="count">Loading images...</div>
+
+<input
+    type="text"
+    id="search"
+    placeholder="Search images..."
+>
+
+<div class="gallery" id="gallery"></div>
+
+<script>
+
+// CHANGE THESE THREE SETTINGS
+const USERNAME = "max-perry-worm";
+const REPOSITORY = "sackboy";
+const BRANCH = "main";
+
+const API =
+    `https://api.github.com/repos/${USERNAME}/${REPOSITORY}/git/trees/${BRANCH}?recursive=1`;
+
+let allImages = [];
+
+async function loadImages() {
+    const count = document.getElementById("count");
+
+    try {
+        const response = await fetch(API);
+
+        if (!response.ok) {
+            throw new Error("GitHub API error: " + response.status);
+        }
+
+        const data = await response.json();
+
+        if (data.truncated) {
+            throw new Error("Repository is too large for a complete GitHub tree listing.");
+        }
+
+        allImages = data.tree.filter(file =>
+            file.type === "blob" &&
+            file.path.toLowerCase().endsWith(".png")
+        );
+
+        count.textContent = `Found ${allImages.length} PNG images`;
+
+        displayImages(allImages);
+
+    } catch (error) {
+        count.innerHTML =
+            `<span class="error">${error.message}</span>`;
+    }
+}
+
+function displayImages(images) {
+    const gallery = document.getElementById("gallery");
+    gallery.innerHTML = "";
+
+    images.forEach(file => {
+        const url =
+            `https://raw.githubusercontent.com/${USERNAME}/${REPOSITORY}/${BRANCH}/${file.path.split("/").map(encodeURIComponent).join("/")}`;
+
+        const card = document.createElement("a");
+        card.className = "card";
+        card.href = url;
+        card.target = "_blank";
+
+        const img = document.createElement("img");
+        img.src = url;
+        img.loading = "lazy";
+        img.alt = file.path;
+
+        const name = document.createElement("p");
+        name.textContent = file.path;
+
+        card.appendChild(img);
+        card.appendChild(name);
+
+        gallery.appendChild(card);
+    });
+}
+
+document.getElementById("search").addEventListener("input", event => {
+    const query = event.target.value.toLowerCase();
+
+    const filtered = allImages.filter(file =>
+        file.path.toLowerCase().includes(query)
+    );
+
+    document.getElementById("count").textContent =
+        `Showing ${filtered.length} of ${allImages.length} images`;
+
+    displayImages(filtered);
+});
+
+loadImages();
+
+</script>
+
+</body>
+</html>
+```
